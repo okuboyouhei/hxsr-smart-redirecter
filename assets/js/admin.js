@@ -20,10 +20,13 @@ function hxsrApp() {
 			redirect_url:  '',      // url=絶対URL / post=投稿ID / media=添付ファイルID
 			redirect_label: '',     // post/media 選択時の表示ラベル
 			memo:          '',
+			categories:    [],     // タグ方式（複数）
 			schedules:     [],
 			slugChecking:  false,
 			slugTaken:     false,
 		},
+
+		catInput: '',              // カテゴリ入力中の文字列
 
 		slugCheckTimer: null,
 
@@ -111,12 +114,36 @@ function hxsrApp() {
 		},
 
 		// ─── モーダル開閉 ────────────────────────────────────
+		// ─── カテゴリ（タグ方式）────────────────────────────
+		addCategory( name ) {
+			const value = ( name !== undefined ? name : this.catInput ).trim().replace( /,/g, '' );
+			if ( ! value ) return;
+			if ( ! this.modal.categories.includes( value ) ) {
+				this.modal.categories.push( value );
+			}
+			this.catInput = '';
+		},
+
+		removeCategory( name ) {
+			this.modal.categories = this.modal.categories.filter( c => c !== name );
+		},
+
+		// 入力中の文字にマッチする既存カテゴリ（未選択のものだけ）
+		categorySuggestions() {
+			const q = this.catInput.trim().toLowerCase();
+			const pool = ( hxsrAdmin.categories || [] ).filter( c => ! this.modal.categories.includes( c ) );
+			if ( ! q ) return pool.slice( 0, 8 );
+			return pool.filter( c => c.toLowerCase().includes( q ) ).slice( 0, 8 );
+		},
+
 		openNew() {
 			this.modalError = '';
 			this.modal = {
 				open: true, id: null,
-				slug: '', redirect_type: 'url', redirect_url: '', redirect_label: '', memo: '', schedules: [],
+				slug: '', redirect_type: 'url', redirect_url: '', redirect_label: '', memo: '',
+				categories: [], schedules: [],
 			};
+			this.catInput = '';
 			this.postSearch.results = [];
 		},
 
@@ -130,8 +157,10 @@ function hxsrApp() {
 				redirect_url:   data.redirect_url   || '',
 				redirect_label: data.redirect_label || '',
 				memo:           data.memo,
+				categories:     Array.isArray( data.categories ) ? [ ...data.categories ] : [],
 				schedules:      [],
 			};
+			this.catInput = '';
 			this.postSearch.results = [];
 			this.loadSchedules( id );
 		},
@@ -169,6 +198,9 @@ function hxsrApp() {
 			fd.append( 'redirect_type', this.modal.redirect_type );
 			fd.append( 'redirect_url',  this.modal.redirect_url );
 			fd.append( 'memo',          this.modal.memo );
+			// 未確定の入力が残っていても取りこぼさない
+			if ( this.catInput.trim() ) this.addCategory();
+			this.modal.categories.forEach( c => fd.append( 'categories[]', c ) );
 			if ( this.modal.id ) fd.append( 'id', this.modal.id );
 
 			try {

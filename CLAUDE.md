@@ -71,6 +71,25 @@ Visitors never trigger external requests.
 If serial requested and GD available: composite `SN:NNNNNN` text bar under the QR.
 GD unavailable → plain PNG without serial.
 
+## Categories (v0.2.0)
+
+- Tag-style: multiple free-form categories per link, no separate table
+- Stored in `hxsr_links.categories` as `,catA,catB,` — **leading/trailing commas are load-bearing**:
+  they let `LIKE '%,春,%'` match "春" exactly without false-matching "春フェア"
+- Commas are stripped from category names on save (they are the delimiter)
+- **The column MUST be `TEXT NULL`, never `TEXT NOT NULL`.** Adding a NOT NULL column to an
+  existing table fails with "Cannot add a NOT NULL column with default value NULL" on
+  SQLite and MySQL strict mode — the upgrade silently doesn't add the column and the whole
+  feature is dead for existing users. New installs would work, upgrades wouldn't. Caught in testing.
+- Read side tolerates NULL: `hxsr_parse_categories( ?string )`, `$link->categories ?? ''`
+- `hxsr_get_links()` uses **one fixed SQL string with flag guards** (`%d = 0 OR ...`), not a
+  dynamically built WHERE clause. A string-concatenated WHERE — even when every fragment is a
+  hardcoded literal — trips `InterpolatedNotPrepared` and `UnescapedDBParameter` in Plugin Check,
+  and silencing a *security* sniff with phpcs:ignore looks bad to WP.org reviewers. With the flag
+  pattern the SQL is literal, the placeholder count is constant, and unused conditions
+  short-circuit to true. Verified identical behaviour across 10 filter combinations.
+- Filter param is `hxsr_cat` (prefixed, per the reserved-param rule below)
+
 ## dbDelta rules (learned the hard way)
 
 - `PRIMARY KEY  (id)` — TWO spaces required between PRIMARY KEY and definition

@@ -1,6 +1,6 @@
 # HXSR — Smart Redirecter: API Reference
 
-Version: 0.1.13
+Version: 0.2.0
 
 ## DB Functions (includes/db.php)
 
@@ -10,11 +10,14 @@ Version: 0.1.13
 | `hxsr_maybe_upgrade` | `(): void` | plugins_loaded でスキーマ差分適用 |
 | `hxsr_get_link_by_slug` | `(string $slug): ?object` | スラッグでリンク取得 |
 | `hxsr_get_link_by_id` | `(int $id): ?object` | IDでリンク取得 |
-| `hxsr_get_links` | `(int $per_page, int $page, string $search = ''): array{links,total}` | 一覧。slug/redirect_url/memo部分一致＋シリアル逆引き（SN:000001→id） |
+| `hxsr_get_links` | `(int $per_page, int $page, string $search = ''): array{links,total}` | 一覧。slug/redirect_url/memo/カテゴリ部分一致＋シリアル逆引き＋カテゴリ完全一致絞り込み（第4引数） |
 | `hxsr_save_link` | `(array $data): int\|false` | 新規/更新（idキーで分岐）。日時はPHP側でセット |
 | `hxsr_delete_link` | `(int $id): bool` | リンク＋スケジュール削除 |
 | `hxsr_increment_count` | `(int $id): void` | アクセスカウント +1（IPなし） |
 | `hxsr_reset_count` | `(int $id): bool` | アクセスカウントを0にリセット |
+| `hxsr_normalize_categories` | `(array\|string): string` | カテゴリを保存形式 `,a,b,` に正規化 |
+| `hxsr_parse_categories` | `(?string): array` | 保存形式を配列に戻す（NULL可） |
+| `hxsr_get_all_categories` | `(): string[]` | 登録済み全カテゴリを重複なしで取得 |
 | `hxsr_add_schedule` | `(int $link_id, string $type, string $url, string $dt): int\|false` | スケジュール追加 |
 | `hxsr_get_schedules` | `(int $link_id): object[]` | スケジュール一覧 |
 | `hxsr_delete_schedule` | `(int $schedule_id): bool` | スケジュール削除 |

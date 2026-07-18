@@ -18,12 +18,20 @@ function hxsr_create_table(): void {
 
 	// redirect_type: 'url' | 'post' | 'media'
 	// redirect_url:  url=絶対URL / post=投稿ID / media=添付ファイルID
+	// categories:    ,カテゴリA,カテゴリB, の形式（前後カンマ付き）で保存する。
+	//                前後にカンマを付けることで LIKE '%,春,%' が「春」に完全一致し、
+	//                「春フェア」を誤ってヒットさせない。カテゴリ名にカンマは使えない（保存時に除去）。
+	//                【NOT NULL にしないこと】既存テーブルへの ALTER TABLE ADD COLUMN で
+	//                「Cannot add a NOT NULL column with default value NULL」となり、
+	//                アップグレード時にカラム追加が失敗する（SQLite / MySQL strict mode）。
+	//                読み出し側は hxsr_parse_categories() が NULL を許容する。
 	$sql = "CREATE TABLE {$table} (
 		id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
 		slug VARCHAR(200) NOT NULL,
 		redirect_type VARCHAR(20) NOT NULL DEFAULT 'url',
 		redirect_url TEXT NOT NULL,
 		memo TEXT NOT NULL,
+		categories TEXT NULL,
 		access_count BIGINT UNSIGNED NOT NULL DEFAULT 0,
 		created_at DATETIME NOT NULL,
 		updated_at DATETIME NOT NULL,
@@ -61,6 +69,79 @@ function hxsr_maybe_upgrade(): void {
 	}
 }
 
+/* -------------------------------------------------------------------------
+ * カテゴリ（タグ方式・1リンクに複数・自由入力）
+ * ---------------------------------------------------------------------- */
+
+/**
+ * 入力（配列 or カンマ区切り文字列）を保存形式 ",a,b," に正規化する。
+ * 空配列の場合は空文字を返す。
+ *
+ * @param array|string $input
+ */
+function hxsr_normalize_categories( array|string $input ): string {
+	$items = is_array( $input ) ? $input : explode( ',', $input );
+
+	$clean = [];
+	foreach ( $items as $item ) {
+		// カンマは区切り文字なのでカテゴリ名には使えない。除去する。
+		$name = trim( str_replace( ',', '', sanitize_text_field( (string) $item ) ) );
+		if ( '' !== $name && ! in_array( $name, $clean, true ) ) {
+			$clean[] = $name;
+		}
+	}
+
+	if ( empty( $clean ) ) {
+		return '';
+	}
+
+	return ',' . implode( ',', $clean ) . ',';
+}
+
+/**
+ * 保存形式 ",a,b," を配列に戻す。
+ */
+function hxsr_parse_categories( ?string $stored ): array {
+	if ( null === $stored || '' === trim( $stored ) ) {
+		return [];
+	}
+	return array_values( array_filter( array_map( 'trim', explode( ',', $stored ) ), 'strlen' ) );
+}
+
+/**
+ * 登録済みの全カテゴリを重複なしで取得する（入力補完・絞り込みUI用）。
+ *
+ * @return string[] 五十音／アルファベット順
+ */
+function hxsr_get_all_categories(): array {
+	global $wpdb;
+	$table = $wpdb->prefix . 'hxsr_links';
+
+	$rows = $wpdb->get_col(
+		$wpdb->prepare( "SELECT categories FROM %i WHERE categories IS NOT NULL AND categories != %s", $table, '' )
+	);
+
+	$all = [];
+	foreach ( (array) $rows as $row ) {
+		foreach ( hxsr_parse_categories( $row ) as $cat ) {
+			if ( ! in_array( $cat, $all, true ) ) {
+				$all[] = $cat;
+			}
+		}
+	}
+
+	// 日本語を含むためロケール順で並べる
+	if ( function_exists( 'collator_create' ) ) {
+		$collator = collator_create( get_locale() );
+		if ( $collator ) {
+			collator_sort( $collator, $all );
+			return $all;
+		}
+	}
+	sort( $all, SORT_NATURAL | SORT_FLAG_CASE );
+	return $all;
+}
+
 /**
  * スラッグでリンクを取得
  */
@@ -84,84 +165,75 @@ function hxsr_get_link_by_id( int $id ): ?object {
 }
 
 /**
- * 全リンクを取得（検索対応）
+ * 全リンクを取得（検索・カテゴリ絞り込み対応）
  *
  * @param int    $per_page
  * @param int    $page
- * @param string $search slug / redirect_url / memo を部分一致検索
+ * @param string $search   slug / redirect_url / memo / カテゴリ を部分一致検索（シリアル逆引きも対応）
+ * @param string $category このカテゴリを持つリンクだけに絞り込む（完全一致）
  * @return array{ links: object[], total: int }
  */
-function hxsr_get_links( int $per_page = 20, int $page = 1, string $search = '' ): array {
+function hxsr_get_links( int $per_page = 20, int $page = 1, string $search = '', string $category = '' ): array {
 	global $wpdb;
 	$table  = $wpdb->prefix . 'hxsr_links';
 	$offset = ( $page - 1 ) * $per_page;
 
-	if ( '' !== $search ) {
-		$like = '%' . $wpdb->esc_like( $search ) . '%';
+	// 【SQLを動的に組み立てない理由】
+	// WHERE句を文字列連結すると、たとえ連結元が固定文字列でも
+	// InterpolatedNotPrepared / UnescapedDBParameter の警告が出る。
+	// そこで「有効フラグ %d = 0 なら常に真」というガードを条件の先頭に置き、
+	// SQL自体は常に同じ固定文字列にした。プレースホルダの数も常に一定で、
+	// 検索なし・カテゴリ絞り込みなしの場合はその条件群が丸ごと無効化される。
+	$has_search = '' !== $search ? 1 : 0;
+	$has_cat    = '' !== $category ? 1 : 0;
 
-		// シリアルナンバー逆引き: "SN:000001" / "000001" / "1" → id = 1
-		// （QRのシリアルは sprintf('SN:%06d', id) で生成されるため）
-		$serial    = preg_replace( '/^sn:?\s*/i', '', trim( $search ) );
-		$serial_id = ctype_digit( $serial ) ? (int) $serial : 0;
+	$like = $has_search ? '%' . $wpdb->esc_like( $search ) . '%' : '';
 
-		if ( $serial_id > 0 ) {
-			$links = $wpdb->get_results(
-				$wpdb->prepare(
-					'SELECT * FROM %i WHERE slug LIKE %s OR redirect_url LIKE %s OR memo LIKE %s OR id = %d ORDER BY created_at DESC LIMIT %d OFFSET %d',
-					$table,
-					$like,
-					$like,
-					$like,
-					$serial_id,
-					$per_page,
-					$offset
-				)
-			);
-			$total = (int) $wpdb->get_var(
-				$wpdb->prepare(
-					'SELECT COUNT(*) FROM %i WHERE slug LIKE %s OR redirect_url LIKE %s OR memo LIKE %s OR id = %d',
-					$table,
-					$like,
-					$like,
-					$like,
-					$serial_id
-				)
-			);
-			return [ 'links' => $links ?: [], 'total' => $total ];
-		}
+	// シリアルナンバー逆引き: "SN:000001" / "000001" / "1" → id = 1
+	// （QRのシリアルは sprintf('SN:%06d', id) で生成されるため）
+	$serial    = preg_replace( '/^sn:?\s*/i', '', trim( $search ) );
+	$serial_id = ( $has_search && ctype_digit( $serial ) ) ? (int) $serial : 0;
 
-		$links = $wpdb->get_results(
-			$wpdb->prepare(
-				'SELECT * FROM %i WHERE slug LIKE %s OR redirect_url LIKE %s OR memo LIKE %s ORDER BY created_at DESC LIMIT %d OFFSET %d',
-				$table,
-				$like,
-				$like,
-				$like,
-				$per_page,
-				$offset
-			)
-		);
-		$total = (int) $wpdb->get_var(
-			$wpdb->prepare(
-				'SELECT COUNT(*) FROM %i WHERE slug LIKE %s OR redirect_url LIKE %s OR memo LIKE %s',
-				$table,
-				$like,
-				$like,
-				$like
-			)
-		);
-		return [ 'links' => $links ?: [], 'total' => $total ];
-	}
+	// ",春," で完全一致させる（"春フェア" を誤ヒットさせない）
+	$cat_like = $has_cat ? '%,' . $wpdb->esc_like( $category ) . ',%' : '';
 
 	$links = $wpdb->get_results(
 		$wpdb->prepare(
-			'SELECT * FROM %i ORDER BY created_at DESC LIMIT %d OFFSET %d',
+			'SELECT * FROM %i
+			 WHERE ( %d = 0 OR slug LIKE %s OR redirect_url LIKE %s OR memo LIKE %s OR categories LIKE %s OR id = %d )
+			   AND ( %d = 0 OR categories LIKE %s )
+			 ORDER BY created_at DESC
+			 LIMIT %d OFFSET %d',
 			$table,
+			$has_search,
+			$like,
+			$like,
+			$like,
+			$like,
+			$serial_id,
+			$has_cat,
+			$cat_like,
 			$per_page,
 			$offset
 		)
 	);
-	$total = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM %i', $table ) );
+
+	$total = (int) $wpdb->get_var(
+		$wpdb->prepare(
+			'SELECT COUNT(*) FROM %i
+			 WHERE ( %d = 0 OR slug LIKE %s OR redirect_url LIKE %s OR memo LIKE %s OR categories LIKE %s OR id = %d )
+			   AND ( %d = 0 OR categories LIKE %s )',
+			$table,
+			$has_search,
+			$like,
+			$like,
+			$like,
+			$like,
+			$serial_id,
+			$has_cat,
+			$cat_like
+		)
+	);
 
 	return [ 'links' => $links ?: [], 'total' => $total ];
 }
@@ -169,7 +241,7 @@ function hxsr_get_links( int $per_page = 20, int $page = 1, string $search = '' 
 /**
  * リンクを保存（新規 or 更新）— 日時はPHP側でセット
  *
- * @param array $data  slug / redirect_type / redirect_url / memo / id(任意)
+ * @param array $data  slug / redirect_type / redirect_url / memo / categories / id(任意)
  */
 function hxsr_save_link( array $data ): int|false {
 	global $wpdb;
@@ -183,9 +255,10 @@ function hxsr_save_link( array $data ): int|false {
 		'redirect_type' => $type,
 		'redirect_url'  => hxsr_sanitize_redirect_value( $type, $data['redirect_url'] ?? '' ),
 		'memo'          => sanitize_textarea_field( $data['memo'] ?? '' ),
+		'categories'    => hxsr_normalize_categories( $data['categories'] ?? [] ),
 		'updated_at'    => $now,
 	];
-	$formats = [ '%s', '%s', '%s', '%s', '%s' ];
+	$formats = [ '%s', '%s', '%s', '%s', '%s', '%s' ];
 
 	// スラッグ重複（UNIQUE制約違反）は想定内のユーザーエラーであり、バグではない。
 	// WP_DEBUG_DISPLAY が有効な環境だと $wpdb がエラーHTMLを直接echoしてしまい、

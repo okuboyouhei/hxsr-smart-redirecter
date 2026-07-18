@@ -23,6 +23,10 @@ function hxsr_link_to_markdown( object $link, array $schedules = [] ): string {
 	$lines[] = '| ショートURL | ' . $short_url . ' |';
 	$lines[] = '| リダイレクト先 | ' . esc_url( $link->redirect_url ) . ' |';
 	$lines[] = '| アクセス数 | ' . number_format_i18n( (int) $link->access_count ) . ' |';
+	$hxsr_md_cats = hxsr_parse_categories( $link->categories ?? '' );
+	if ( $hxsr_md_cats ) {
+		$lines[] = '| カテゴリ | ' . implode( ' / ', $hxsr_md_cats ) . ' |';
+	}
 	$lines[] = '| 作成日時 | ' . $link->created_at . ' |';
 	$lines[] = '| 更新日時 | ' . $link->updated_at . ' |';
 	$lines[] = '';

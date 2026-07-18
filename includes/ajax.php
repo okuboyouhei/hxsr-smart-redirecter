@@ -36,6 +36,13 @@ function hxsr_ajax_save_link(): void {
 	$redirect_url  = isset( $_POST['redirect_url'] )  ? sanitize_text_field( wp_unslash( $_POST['redirect_url'] ) )  : '';
 	$memo          = isset( $_POST['memo'] )          ? sanitize_textarea_field( wp_unslash( $_POST['memo'] ) )       : '';
 
+	// カテゴリはタグ方式（複数）。categories[] で配列として届く。
+	// 各要素のサニタイズ・カンマ除去・重複排除は hxsr_normalize_categories() が行う。
+	$categories = [];
+	if ( isset( $_POST['categories'] ) && is_array( $_POST['categories'] ) ) {
+		$categories = array_map( 'sanitize_text_field', wp_unslash( $_POST['categories'] ) );
+	}
+
 	if ( ! $slug ) {
 		wp_send_json_error( [ 'message' => __( 'Slug is required.', 'hxsr-smart-redirecter' ) ] );
 	}
@@ -54,6 +61,7 @@ function hxsr_ajax_save_link(): void {
 		'redirect_type' => $redirect_type,
 		'redirect_url'  => $redirect_url,
 		'memo'          => $memo,
+		'categories'    => $categories,
 	] );
 
 	if ( false === $result ) {

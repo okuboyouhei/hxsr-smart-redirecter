@@ -3,7 +3,7 @@
  * Plugin Name: HXSR — Smart Redirecter
  * Plugin URI:  https://github.com/okuboyouhei/hxsr-smart-redirecter
  * Description: Code-First Smart Redirect Manager. Define custom slug-based short links with scheduled redirects, usage memos, access counting, QR code generation, and Markdown export.
- * Version:     0.1.13
+ * Version:     0.2.0
  * Author:      Youhei Okubo
  * Author URI:  https://profiles.wordpress.org/youheiokubo/
  * License:     GPL-2.0-or-later
@@ -15,7 +15,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'HXSR_VERSION',  '0.1.13' );
+define( 'HXSR_VERSION',  '0.2.0' );
 define( 'HXSR_DIR',      plugin_dir_path( __FILE__ ) );
 define( 'HXSR_URL',      plugin_dir_url( __FILE__ ) );
 define( 'HXSR_BASENAME', plugin_basename( __FILE__ ) );

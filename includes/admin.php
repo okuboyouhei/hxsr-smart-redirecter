@@ -54,11 +54,12 @@ function hxsr_admin_enqueue( string $hook ): void {
 	);
 
 	wp_localize_script( 'hxsr-admin', 'hxsrAdmin', [
-		'ajaxUrl'   => admin_url( 'admin-ajax.php' ),
-		'nonce'     => wp_create_nonce( 'hxsr_admin' ),
-		'qrNonce'   => wp_create_nonce( 'hxsr_qr' ),
-		'prefix'    => hxsr_get_prefix(),
-		'homeUrl'   => home_url( '/' ),
+		'ajaxUrl'    => admin_url( 'admin-ajax.php' ),
+		'nonce'      => wp_create_nonce( 'hxsr_admin' ),
+		'qrNonce'    => wp_create_nonce( 'hxsr_qr' ),
+		'prefix'     => hxsr_get_prefix(),
+		'homeUrl'    => home_url( '/' ),
+		'categories' => hxsr_get_all_categories(),
 		'i18n'      => [
 			'confirmDelete'   => __( 'Delete this link and all its schedules?', 'hxsr-smart-redirecter' ),
 			'confirmSched'    => __( 'Delete this schedule?', 'hxsr-smart-redirecter' ),
@@ -82,19 +83,22 @@ function hxsr_admin_page(): void {
 		return;
 	}
 
-	// paged / hxsr_s は読み取り専用パラメータ（状態変更なし）のため nonce 不要
+	// paged / hxsr_s / hxsr_cat は読み取り専用パラメータ（状態変更なし）のため nonce 不要
 	// 検索キーは WordPress予約の `s` を避けて `hxsr_s`（HXMDでの教訓: 予約paramはメニュー解決を壊す）
 	// phpcs:ignore WordPress.Security.NonceVerification.Recommended
 	$cur_page = isset( $_GET['paged'] ) ? max( 1, absint( $_GET['paged'] ) ) : 1;
 	// phpcs:ignore WordPress.Security.NonceVerification.Recommended
 	$search   = isset( $_GET['hxsr_s'] ) ? sanitize_text_field( wp_unslash( $_GET['hxsr_s'] ) ) : '';
+	// phpcs:ignore WordPress.Security.NonceVerification.Recommended
+	$category = isset( $_GET['hxsr_cat'] ) ? sanitize_text_field( wp_unslash( $_GET['hxsr_cat'] ) ) : '';
 
-	$per_page = 20;
-	$data     = hxsr_get_links( $per_page, $cur_page, $search );
-	$links    = $data['links'];
-	$total    = $data['total'];
-	$prefix   = hxsr_get_prefix();
-	$pages    = (int) ceil( $total / $per_page );
+	$per_page       = 20;
+	$data           = hxsr_get_links( $per_page, $cur_page, $search, $category );
+	$links          = $data['links'];
+	$total          = $data['total'];
+	$prefix         = hxsr_get_prefix();
+	$pages          = (int) ceil( $total / $per_page );
+	$all_categories = hxsr_get_all_categories();
 
 	include HXSR_DIR . 'templates/admin-page.php';
 }

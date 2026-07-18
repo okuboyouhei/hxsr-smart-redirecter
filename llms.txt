@@ -1,6 +1,6 @@
 # HXSR — Smart Redirecter
 
-Version: 0.1.13
+Version: 0.2.0
 Part of: HX Series (WAHX stack)
 Author: Youhei Okubo (youheiokubo)
 
@@ -23,6 +23,9 @@ Custom short-link manager for WordPress. Define slugs like `/go/summer-sale` →
 - AI docs bundled: CLAUDE.md, ai-reference.md, llms.txt
 
 ## Changelog
+
+### 0.2.0
+- Link categories (tag style, multiple per link, free input), list filtering by category, search + Markdown export include categories
 
 ### 0.1.13
 - Restored Plugin URI now that the GitHub repo is public

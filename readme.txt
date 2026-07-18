@@ -4,7 +4,7 @@ Tags: redirect, short url, qr code, link management, scheduled redirect
 Requires at least: 6.3
 Tested up to: 7.0
 Requires PHP: 7.4
-Stable tag: 0.1.13
+Stable tag: 0.2.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -73,6 +73,11 @@ If the HXMD plugin is active, HXSR will automatically save link data as a Markdo
 3. Settings (prefix configuration)
 
 == Changelog ==
+
+= 0.2.0 =
+* New: categories for links. Assign multiple free-form categories (tag style) to each short link and filter the list by clicking one. Useful for grouping by campaign, client, or print medium
+* New: categories are included in search and in the Markdown export
+* Note: this release adds a `categories` column to the links table; the schema updates automatically on upgrade
 
 = 0.1.13 =
 * Fix: restored the "Plugin URI" header now that the GitHub repository (https://github.com/okuboyouhei/hxsr-smart-redirecter) is public

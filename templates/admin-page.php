@@ -40,20 +40,47 @@ defined( 'ABSPATH' ) || exit;
 			</button>
 			<form method="get" class="hxsr-search">
 				<input type="hidden" name="page" value="hxsr-smart-redirecter" />
+				<?php if ( $category ) : ?>
+					<input type="hidden" name="hxsr_cat" value="<?php echo esc_attr( $category ); ?>" />
+				<?php endif; ?>
 				<input type="search" name="hxsr_s" value="<?php echo esc_attr( $search ); ?>"
-					placeholder="<?php esc_attr_e( 'Search slug, URL, memo, SN…', 'hxsr-smart-redirecter' ); ?>" />
+					placeholder="<?php esc_attr_e( 'Search slug, URL, memo, category, SN…', 'hxsr-smart-redirecter' ); ?>" />
 				<button class="button"><?php esc_html_e( 'Search', 'hxsr-smart-redirecter' ); ?></button>
 				<?php if ( $search ) : ?>
-					<a class="button button-link-delete" href="<?php echo esc_url( admin_url( 'admin.php?page=hxsr-smart-redirecter' ) ); ?>"><?php esc_html_e( 'Clear', 'hxsr-smart-redirecter' ); ?></a>
+					<a class="button button-link-delete" href="<?php echo esc_url( add_query_arg( array_filter( [ 'page' => 'hxsr-smart-redirecter', 'hxsr_cat' => $category ] ), admin_url( 'admin.php' ) ) ); ?>"><?php esc_html_e( 'Clear', 'hxsr-smart-redirecter' ); ?></a>
 				<?php endif; ?>
 			</form>
 		</div>
-		<?php if ( $search ) : ?>
+
+		<?php if ( $all_categories ) : ?>
+			<div class="hxsr-cat-filter">
+				<a class="hxsr-tag hxsr-tag-filter<?php echo '' === $category ? ' is-active' : ''; ?>"
+					href="<?php echo esc_url( add_query_arg( array_filter( [ 'page' => 'hxsr-smart-redirecter', 'hxsr_s' => $search ] ), admin_url( 'admin.php' ) ) ); ?>"><?php esc_html_e( 'All', 'hxsr-smart-redirecter' ); ?></a>
+				<?php foreach ( $all_categories as $hxsr_filter_cat ) : ?>
+					<a class="hxsr-tag hxsr-tag-filter<?php echo $category === $hxsr_filter_cat ? ' is-active' : ''; ?>"
+						href="<?php echo esc_url( add_query_arg( array_filter( [ 'page' => 'hxsr-smart-redirecter', 'hxsr_cat' => $hxsr_filter_cat, 'hxsr_s' => $search ] ), admin_url( 'admin.php' ) ) ); ?>"><?php echo esc_html( $hxsr_filter_cat ); ?></a>
+				<?php endforeach; ?>
+			</div>
+		<?php endif; ?>
+
+		<?php if ( $search || $category ) : ?>
 			<p class="hxsr-search-note">
-				<?php
-				/* translators: 1: result count, 2: search term */
-				printf( esc_html__( '%1$d result(s) for "%2$s"', 'hxsr-smart-redirecter' ), (int) $total, esc_html( $search ) );
-				?>
+				<?php if ( $search && $category ) : ?>
+					<?php
+					/* translators: 1: result count, 2: search term, 3: category name */
+					printf( esc_html__( '%1$d result(s) for "%2$s" in category "%3$s"', 'hxsr-smart-redirecter' ), (int) $total, esc_html( $search ), esc_html( $category ) );
+					?>
+				<?php elseif ( $search ) : ?>
+					<?php
+					/* translators: 1: result count, 2: search term */
+					printf( esc_html__( '%1$d result(s) for "%2$s"', 'hxsr-smart-redirecter' ), (int) $total, esc_html( $search ) );
+					?>
+				<?php else : ?>
+					<?php
+					/* translators: 1: result count, 2: category name */
+					printf( esc_html__( '%1$d link(s) in category "%2$s"', 'hxsr-smart-redirecter' ), (int) $total, esc_html( $category ) );
+					?>
+				<?php endif; ?>
 			</p>
 		<?php endif; ?>
 
@@ -101,6 +128,15 @@ defined( 'ABSPATH' ) || exit;
 								<span class="hxsr-memo-icon" title="<?php echo esc_attr( $hxsr_link->memo ); ?>"><span class="dashicons dashicons-edit-page"></span></span>
 							<?php endif; ?>
 						</div>
+						<?php $hxsr_cats = hxsr_parse_categories( $hxsr_link->categories ?? '' ); ?>
+						<?php if ( $hxsr_cats ) : ?>
+							<div class="hxsr-link-cats">
+								<?php foreach ( $hxsr_cats as $hxsr_cat ) : ?>
+									<a class="hxsr-tag hxsr-tag-link"
+										href="<?php echo esc_url( add_query_arg( [ 'page' => 'hxsr-smart-redirecter', 'hxsr_cat' => $hxsr_cat ], admin_url( 'admin.php' ) ) ); ?>"><?php echo esc_html( $hxsr_cat ); ?></a>
+								<?php endforeach; ?>
+							</div>
+						<?php endif; ?>
 					</td>
 					<td class="hxsr-redirect-url">
 						<?php if ( $hxsr_resolved_url ) : ?>
@@ -127,6 +163,7 @@ defined( 'ABSPATH' ) || exit;
 								'redirect_url'   => $hxsr_link->redirect_url,
 								'redirect_label' => $hxsr_display_dest,
 								'memo'           => $hxsr_link->memo,
+								'categories'     => hxsr_parse_categories( $hxsr_link->categories ?? '' ),
 								'short_url'      => $hxsr_short_url,
 							] ) ); ?>)">
 							<?php esc_html_e( 'Edit', 'hxsr-smart-redirecter' ); ?>
@@ -270,6 +307,31 @@ defined( 'ABSPATH' ) || exit;
 								<span class="dashicons dashicons-admin-media"></span><?php esc_html_e( 'Select from Media Library', 'hxsr-smart-redirecter' ); ?>
 							</button>
 						</div>
+					</td>
+				</tr>
+				<tr>
+					<th><label><?php esc_html_e( 'Categories', 'hxsr-smart-redirecter' ); ?></label></th>
+					<td>
+						<div class="hxsr-tag-field">
+							<template x-for="cat in modal.categories" :key="cat">
+								<span class="hxsr-tag">
+									<span x-text="cat"></span>
+									<button type="button" class="hxsr-tag-remove" @click="removeCategory(cat)"
+										:aria-label="'<?php echo esc_js( __( 'Remove', 'hxsr-smart-redirecter' ) ); ?> ' + cat">&times;</button>
+								</span>
+							</template>
+							<input type="text" x-model="catInput" class="hxsr-tag-input"
+								placeholder="<?php esc_attr_e( 'Add a category and press Enter', 'hxsr-smart-redirecter' ); ?>"
+								@keydown.enter.prevent="addCategory()"
+								@keydown.backspace="if (!catInput && modal.categories.length) removeCategory(modal.categories[modal.categories.length - 1])" />
+						</div>
+						<div class="hxsr-tag-suggest" x-show="categorySuggestions().length" x-cloak>
+							<span class="hxsr-tag-suggest-label"><?php esc_html_e( 'Existing:', 'hxsr-smart-redirecter' ); ?></span>
+							<template x-for="s in categorySuggestions()" :key="s">
+								<button type="button" class="hxsr-tag hxsr-tag-ghost" @click="addCategory(s)" x-text="s"></button>
+							</template>
+						</div>
+						<p class="description"><?php esc_html_e( 'Group links by campaign, client, or medium. Commas are not allowed in category names.', 'hxsr-smart-redirecter' ); ?></p>
 					</td>
 				</tr>
 				<tr>
