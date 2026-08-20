@@ -2,7 +2,7 @@
 Contributors: youheiokubo
 Tags: redirect, short url, qr code, link management, scheduled redirect
 Requires at least: 6.3
-Tested up to: 7.0
+Tested up to: 7.1
 Requires PHP: 7.4
 Stable tag: 0.2.0
 License: GPLv2 or later
